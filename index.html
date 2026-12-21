@@ -231,6 +231,41 @@ body.practice #pbar{display:flex;gap:10px;position:absolute;left:10px;right:10px
   </div>
 </div></section>
 
+<section id="teach" class="band sec"><div class="wrap">
+  <h2>Teach the coach</h2>
+  <p style="max-width:70ch">A tai chi teacher records each movement once, doing 3 to 5 slow repetitions. After that, the coach checks you against the teacher’s own shapes, movement size and pace instead of its built-in guesses. Very gentle safety limits always stay on. Only numbers about the movement are kept, never the video.</p>
+  <div class="grid2">
+    <div>
+      <h3>Record a movement</h3>
+      <div class="row">
+        <label class="f">Teacher’s name<input id="teacherName" type="text" autocomplete="off" placeholder="For example, Grandpa" style="font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);padding:8px 12px;background:var(--bg);color:var(--ink)"></label>
+        <label class="f">Movement<select id="teachMove"></select></label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="teachLive" class="primary" type="button">Record with camera</button>
+        <label class="btn">Use a video of the teacher<input id="teachPick" type="file" accept="video/*"></label>
+      </div>
+      <p id="teachMsg" class="privacy"></p>
+      <div id="teachResult"></div>
+    </div>
+    <div>
+      <h3>Learned movements</h3>
+      <label class="chk"><input type="checkbox" id="useTeacher" checked> Use the teacher’s recordings when practising</label>
+      <ul id="learned" style="list-style:none;padding:0;margin:6px 0 12px"></ul>
+      <h3>Share between phones</h3>
+      <p class="privacy">The teacher records on their phone, then sends you the file or text. Load it here.</p>
+      <div class="row">
+        <button id="tExport" type="button">Download file</button>
+        <button id="tCopy" type="button">Copy as text</button>
+        <label class="btn">Load a file<input id="tImportFile" type="file" accept=".json,application/json,text/plain"></label>
+      </div>
+      <textarea id="tImportText" rows="3" placeholder="Or paste shared text here" style="width:100%;margin-top:10px;font:inherit;font-size:16px;border-radius:10px;border:1px solid var(--line);padding:8px 12px;background:var(--bg);color:var(--ink)"></textarea>
+      <button id="tImport" type="button">Load pasted text</button>
+      <p id="shareMsg" class="privacy"></p>
+    </div>
+  </div>
+</div></section>
+
 <footer class="band"><div class="wrap">Prototype. Tracking can be thrown off by loose clothing, low light, a tilted camera or other people in view. Movements and wording match the tai chi lesson app.</div></footer>
 
 <script type="module" src="app.js"></script>

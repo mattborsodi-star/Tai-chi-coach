@@ -1,4 +1,4 @@
-import {MOVES, CHECKS, RANGES, measure, evaluate, makeFlow} from './logic.js';
+import {MOVES, CHECKS, RANGES, measure, evaluate, makeFlow, learnProfile, applyProfile} from './logic.js';
 import {M as LESSON, R as REST} from './lesson-moves.js';
 
 {
@@ -13,6 +13,10 @@ const store = {get(k, d) { try { const v = localStorage.getItem('tcc.' + k); ret
 const text = id => LESSON.find(m => m.id === id) || {};
 const moveOf = id => MOVES.find(m => m.id === id) || MOVES[0];
 const nameOf = id => text(id).name || moveOf(id).name;
+// teacher profiles learned from recordings, kept on this device
+let TP = (() => { const t = store.get('teacher', {}); return t && typeof t === 'object' ? t : {}; })();
+let useTeacher = store.get('useTeacher', true);
+const effMove = id => useTeacher && TP[id]?.profile ? applyProfile(moveOf(id), TP[id].profile) : moveOf(id);
 
 // ---------- settings ----------
 const S = {move: store.get('move', 'settle'), mode: store.get('mode', 'standing'), range: store.get('range', 'gentle'),
@@ -75,7 +79,7 @@ function animate(now) {
 
 // ---------- movement panel ----------
 function renderMove() {
-  const m = moveOf(S.move), t = text(m.id), very = S.range === 'very';
+  const m = effMove(S.move), t = text(m.id), very = S.range === 'very';
   $('veryNote').hidden = !very;
   $('moves').innerHTML = MOVES.map(x => { const ps = text(x.id).poses || [BASE], p = adj(ps[Math.min(1, ps.length - 1)]);
     return `<button type="button" data-id="${x.id}" aria-pressed="${x.id === m.id}"><svg viewBox="30 70 140 190" aria-hidden="true">${figure(p)}</svg><span>${esc(nameOf(x.id))}</span></button>`; }).join('');
@@ -86,7 +90,8 @@ function renderMove() {
     <p class="note">${esc(t.why || '')}</p><ol>${steps}</ol>
     ${adapt ? `<p class="note"><b>${S.mode === 'seated' ? 'Seated' : 'With the chair'}:</b> ${esc(adapt)}</p>` : ''}
     ${rangeNote ? `<p class="note"><b>${very ? 'Very gentle' : 'Gentle'}:</b> ${esc(rangeNote)}</p>` : ''}
-    <p class="note"><b>For the camera:</b> ${esc(m.look)}</p></div>`;
+    <p class="note"><b>For the camera:</b> ${esc(m.look)}</p>
+    ${m.learned ? `<p class="note"><b>Targets:</b> learned from ${esc(TP[m.id].by || 'the teacher')}\u2019s recording.</p>` : `<p class="note"><b>Targets:</b> built-in guesses. A teacher can record this move below.</p>`}</div>`;
   renderChecks(evaluate({}, m, opts()));
   $('moves').querySelector('[aria-pressed=true]')?.scrollIntoView({block: 'nearest', inline: 'nearest'});
 }
@@ -191,7 +196,7 @@ function showTip(t, kind) { tipEl.style.display = 'block'; tipEl.textContent = t
 // ---------- per-movement live state ----------
 let flow = null, ema = {}, offSince = {}, shown = null, shownAt = 0, goodSince = 0, neckBase = null, lastMoveAt = 0, prevPts = null, tempoAt = 0, breathAt = 0;
 function resetMove() {
-  flow = makeFlow(moveOf(S.move), S.range); ema = {}; offSince = {}; shown = null; shownAt = 0; goodSince = 0; prevPts = null; lastMoveAt = performance.now(); tempoAt = 0;
+  flow = makeFlow(effMove(S.move), S.range); ema = {}; offSince = {}; shown = null; shownAt = 0; goodSince = 0; prevPts = null; lastMoveAt = performance.now(); tempoAt = 0;
   for (const id of ['phaseChip', 'repChip', 'holdChip']) $(id).textContent = '';
 }
 const praise = ['Lovely. Keep the breath slow and easy.', 'Good form. Let the shoulders stay soft.', 'Nicely done. Move as if through water.'];
@@ -261,7 +266,7 @@ function draw(I, res) {
 }
 
 // ---------- frame loop ----------
-let startScriptAfterCount = false;
+let startScriptAfterCount = false, teach = null;
 let running = false, stream = null, lastTs = -1, lastFrame = 0, countUntil = 0, facing = 'user', wake = null, wasStopped = false;
 function frame() {
   if (!running) return;
@@ -270,7 +275,7 @@ function frame() {
     let ts = now; if (ts <= lastTs) ts = lastTs + 1; lastTs = ts;
     const dt = lastFrame ? Math.min(0.25, (now - lastFrame) / 1000) : 0; lastFrame = now;
     const r = landmarker.detectForVideo(video, ts);
-    const I = r.landmarks?.[0], W = r.worldLandmarks?.[0], move = moveOf(S.move);
+    const I = r.landmarks?.[0], W = r.worldLandmarks?.[0], move = effMove(S.move);
     let res = evaluate({}, move, opts()), info = {};
     if (I && W) {
       const raw = measure(W, I, video.videoWidth / video.videoHeight);
@@ -293,14 +298,16 @@ function frame() {
         const last = flow.halves.slice(-6), avg = last.length ? last.reduce((a, b) => a + b, 0) / last.length : 0;
         $('repChip').textContent = `${flow.reps} reps${avg ? ` \u00b7 ${avg.toFixed(1)}s each way` : ''}`;
       }
-      if (now > countUntil) track(move, res, dt, st.rep, st.half, stoppedNow);
+      if (teach) { if (now > countUntil) teach.frames.push({t: now, v: {...ema}}); }
+      else if (now > countUntil) track(move, res, dt, st.rep, st.half, stoppedNow);
     }
     if (startScriptAfterCount && now >= countUntil) { startScriptAfterCount = false; startScript(S.move); }
     tickScript(now);
     if (now < countUntil) { $('count').style.display = 'grid'; $('count').textContent = Math.ceil((countUntil - now) / 1000); tipEl.style.display = 'none'; }
     else {
       $('count').style.display = 'none';
-      if (I) feedback(res, now, move, info);
+      if (teach) showTip(I ? `Recording ${teach.by || 'the teacher'}. Do 3 to 5 slow repetitions, then press Finish.` : 'Looking for the teacher. Stand facing the camera with the whole body in view.', 'good');
+      else if (I) feedback(res, now, move, info);
       else showTip(S.mode === 'seated' ? 'Looking for you. Sit facing the camera with your head to hips in view.' : 'Looking for you. Stand facing the camera with your whole body in view.');
     }
     renderChecks(res); draw(I, res);
@@ -312,8 +319,9 @@ async function begin(source, countdown) {
   $('empty').style.display = 'none'; $('stop').disabled = false; resetMove(); neckBase = null; lastFrame = 0; wasStopped = false;
   session = newSession(source); $('summary').hidden = true;
   countUntil = countdown ? performance.now() + 5000 : 0;
-  if (source === 'live') { document.body.classList.add('practice'); startScriptAfterCount = true; }
-  if (countdown) say('Get into position. We start in five seconds.', 'teach');
+  if (source === 'live') { document.body.classList.add('practice'); startScriptAfterCount = !teach; }
+  if (teach) { $('moveName').textContent = `Teaching the coach \u00b7 ${nameOf(teach.id)}`; $('stepText').textContent = 'Do 3 to 5 slow, relaxed repetitions'; $('stepNum').textContent = 'Press Finish when done'; say(`Recording ${nameOf(teach.id)}. After the countdown, do 3 to 5 slow repetitions, then press Finish.`, 'teach'); }
+  if (countdown && !teach) say('Get into position. We start in five seconds.', 'teach');
   try { wake = await navigator.wakeLock?.request('screen'); } catch {}
   if (!running) { running = true; frame(); }
 }
@@ -326,6 +334,7 @@ function halt() {
   try { wake?.release(); } catch {} wake = null;
 }
 function finish() {
+  if (teach) { const tc = teach; teach = null; session = null; halt(); return learnFrom(tc); }
   const s = session; session = null; halt();
   if (s && s.secs > 5) showSummary(s); else if (s) statusEl.textContent = 'That was too short to score. Practise a little longer next time.';
 }
@@ -415,7 +424,7 @@ function analyse(s) {
   const bars = [], good = [], tryNext = [];
   const ms = Object.entries(s.moves).filter(([, m]) => m.secs >= 3);
   for (const [id, m] of ms) {
-    const mv = moveOf(id), name = nameOf(id), multi = ms.length > 1;
+    const mv = effMove(id), name = nameOf(id), multi = ms.length > 1;
     for (const [cid, c] of Object.entries(m.checks)) {
       const p = pct(c), ch = CHECKS[cid];
       bars.push(`<div class="bar ${p < 60 ? 'low' : ''}"><span>${esc((multi ? name + ': ' : '') + ch.label)}</span><div><i style="width:${p}%"></i></div><b>${p}%</b></div>`);
@@ -506,5 +515,79 @@ $('clear').onclick = () => {
   store.set(HKEY, []); clearArmed = 0; $('clear').textContent = 'Clear history'; $('histMsg').textContent = 'History cleared.'; renderHistory();
 };
 
+// ---------- teach the coach ----------
+$('teachMove').innerHTML = MOVES.map(m => `<option value="${m.id}">${esc(nameOf(m.id))}</option>`).join('');
+$('teachMove').value = S.move;
+$('teacherName').value = store.get('teacherName', '');
+$('teacherName').oninput = e => store.set('teacherName', e.target.value);
+$('useTeacher').checked = useTeacher;
+$('useTeacher').onchange = e => { useTeacher = e.target.checked; store.set('useTeacher', useTeacher); resetMove(); renderMove(); };
+const saveTP = () => store.set('teacher', TP);
+function renderLearned() {
+  const ids = MOVES.map(m => m.id).filter(id => TP[id]?.profile);
+  $('learned').innerHTML = ids.map(id => { const x = TP[id], p = x.profile;
+    return `<li style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)"><span><b>${esc(nameOf(id))}</b><small style="display:block;color:var(--soft);font-size:14px">${esc(x.by || 'Teacher')} \u00b7 ${esc(new Date(x.at).toLocaleDateString())}${p.pace ? ` \u00b7 ${p.pace}s each way` : ''}</small></span><button type="button" data-del="${id}">Remove</button></li>`; }).join('')
+    || '<li class="privacy">None yet. Every movement uses built-in guesses.</li>';
+}
+$('learned').onclick = e => { const id = e.target.closest('[data-del]')?.dataset.del; if (!id) return; delete TP[id]; saveTP(); renderLearned(); resetMove(); renderMove(); };
+function startTeach(source) {
+  const id = $('teachMove').value; S.move = id; renderMove();
+  teach = {id, by: $('teacherName').value.trim(), frames: [], source};
+  $('teachResult').innerHTML = '';
+}
+$('teachLive').onclick = async () => {
+  if (!landmarker) { $('teachMsg').textContent = 'Still loading the pose tracker, one moment…'; return; }
+  startTeach('live'); if (!(await startLive())) teach = null;
+};
+$('teachPick').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  if (!landmarker) { $('teachMsg').textContent = 'Still loading the pose tracker, one moment…'; return; }
+  halt(); startTeach('video'); video.src = URL.createObjectURL(file); S.mirror = false; applyMirror();
+  video.onended = () => { video.onended = null; finish(); };
+  try { await video.play(); await begin('video', false); $('teachMsg').textContent = 'Learning from the video…'; stage.scrollIntoView({block: 'start'}); }
+  catch { teach = null; $('teachMsg').textContent = 'This video could not be played here. Try an MP4 or WebM file.'; }
+};
+function learnFrom(tc) {
+  const r = learnProfile(moveOf(tc.id), tc.frames);
+  $('teach').scrollIntoView({behavior: still.matches ? 'auto' : 'smooth', block: 'start'});
+  if (r.error) { $('teachMsg').textContent = r.error; return; }
+  const p = r.profile, rows = Object.entries(p.ranges).map(([id, v]) => `<li>${esc(CHECKS[id].label)}: ${fmt(v[0], id)} to ${fmt(v[1], id)}</li>`).join('');
+  TP[tc.id] = {by: tc.by, at: Date.now(), profile: p}; saveTP(); renderLearned(); resetMove(); renderMove();
+  $('teachMsg').textContent = `Learned ${nameOf(tc.id)} from ${tc.by || 'the teacher'}: ${p.secs}s, ${p.reps != null ? p.reps + ' repetitions, ' : ''}${p.pace ? p.pace + 's each way' : 'held still'}. Saved on this device.`;
+  $('teachResult').innerHTML = `<ul style="padding-left:20px;margin:6px 0">${rows}</ul>`;
+}
+// share as a file or text
+const packTP = () => JSON.stringify({app: 'tai-chi-coach', kind: 'teacher', v: 1, moves: TP});
+$('tExport').onclick = () => {
+  if (!Object.keys(TP).length) { $('shareMsg').textContent = 'Nothing recorded yet.'; return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([packTP()], {type: 'application/json'}));
+  a.download = `tai-chi-teacher-${($('teacherName').value.trim() || 'recordings').replace(/[^\w-]+/g, '-')}.json`; document.body.append(a); a.click(); a.remove();
+  $('shareMsg').textContent = 'File saved. Send it by message or email, then load it on the other phone.';
+};
+$('tCopy').onclick = async () => {
+  if (!Object.keys(TP).length) { $('shareMsg').textContent = 'Nothing recorded yet.'; return; }
+  try { await navigator.clipboard.writeText(packTP()); $('shareMsg').textContent = 'Copied. Paste it into a message, then paste it here on the other phone.'; }
+  catch { $('shareMsg').textContent = 'Copying is blocked here. Use Download file instead.'; }
+};
+function importTP(txt) {
+  let d; try { d = JSON.parse(txt); } catch { $('shareMsg').textContent = 'That doesn\u2019t look like shared recordings.'; return; }
+  if (d?.app !== 'tai-chi-coach' || d.kind !== 'teacher' || typeof d.moves !== 'object') { $('shareMsg').textContent = 'That doesn\u2019t look like shared recordings.'; return; }
+  let n = 0;
+  for (const [id, x] of Object.entries(d.moves)) {
+    if (!MOVES.some(m => m.id === id) || typeof x?.profile?.ranges !== 'object') continue;
+    const clean = {}; for (const [c, r] of Object.entries(x.profile.ranges)) if (CHECKS[c] && Array.isArray(r) && r.length === 2 && r.every(Number.isFinite)) clean[c] = r;
+    const at = {}; for (const ph of ['a', 'b']) { const src = x.profile.at?.[ph]; if (src && typeof src === 'object') { at[ph] = {}; for (const [c, r] of Object.entries(src)) if (CHECKS[c] && Array.isArray(r) && r.length === 2 && r.every(Number.isFinite)) at[ph][c] = r; } }
+    const ph = x.profile.phase, okPh = ph && Number.isFinite(ph.A) && Number.isFinite(ph.B) ? {A: ph.A, B: ph.B} : null;
+    const num = v => Number.isFinite(v) ? v : null;
+    TP[id] = {by: String(x.by || '').slice(0, 60), at: num(x.at) || Date.now(), profile: {v: 1, ranges: clean, at, phase: okPh, minHalf: num(x.profile.minHalf), pace: num(x.profile.pace), reps: num(x.profile.reps), secs: num(x.profile.secs), frames: num(x.profile.frames)}};
+    n++;
+  }
+  saveTP(); renderLearned(); resetMove(); renderMove();
+  $('shareMsg').textContent = n ? `Loaded ${n} movement${n > 1 ? 's' : ''}.` : 'No movements found in that.';
+}
+$('tImport').onclick = () => importTP($('tImportText').value);
+$('tImportFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) importTP(await f.text()); };
+
+renderLearned();
 resetMove(); renderMove(); renderHistory(); requestAnimationFrame(animate); loadTracker();
 }

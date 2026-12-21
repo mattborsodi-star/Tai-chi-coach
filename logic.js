@@ -250,3 +250,62 @@ export function closestMove(values, moves, opts) {
   }
   return best;
 }
+
+// ---------- learning from a teacher's recording ----------
+const quant = (arr, q) => { const a = arr.filter(v => v != null && isFinite(v)).sort((x, y) => x - y); if (!a.length) return null; const i = (a.length - 1) * q, lo = Math.floor(i); return a[lo] + (a[Math.min(lo + 1, a.length - 1)] - a[lo]) * (i - lo); };
+const NOLEARN = new Set(['shrug']); // measured against the person's own relaxed shoulders instead
+
+// frames: [{t: ms, v: {signal: value}}] from one recording of one movement.
+// Returns {profile} or {error}. A profile holds the teacher's own ranges, phase thresholds and pace.
+export function learnProfile(move, frames) {
+  const seen = frames.filter(f => f.v.torso != null);
+  if (seen.length < 90) return {error: 'Not enough of the teacher was in view. Record again with the whole body visible for at least 10 seconds.'};
+  const prof = {v: 1, frames: seen.length, secs: Math.round((seen.at(-1).t - seen[0].t) / 1000), ranges: {}, at: {}, phase: null, minHalf: null};
+  const rangeOf = (id, fs) => {
+    const c = CHECKS[id], vals = fs.map(f => f.v[id]); const lo = quant(vals, 0.05), hi = quant(vals, 0.95);
+    if (lo == null || vals.filter(v => v != null).length < 20) return null;
+    const def = move.always[id] || move.at?.a?.[id] || move.at?.b?.[id] || [0, 1];
+    return [def[0] === 0 ? 0 : +(lo - c.pad * 0.5).toFixed(3), +(hi + c.pad * 0.5).toFixed(3)];
+  };
+  for (const id of Object.keys(move.always)) if (!NOLEARN.has(id)) { const r = rangeOf(id, seen); if (r) prof.ranges[id] = r; }
+  // a straighter knee than the teacher's is fine for smaller ranges, as long as it isn't locked
+  if (prof.ranges.knee) prof.ranges.knee[1] = Math.max(prof.ranges.knee[1], 178);
+  const p = move.phase;
+  if (p) {
+    const vals = seen.map(f => f.v[p.sig]), lo = quant(vals, 0.05), hi = quant(vals, 0.95);
+    if (lo == null) return {error: 'Could not follow the movement. Record again facing the camera.'};
+    let A, B;
+    if (p.two) { const t = 0.6 * Math.min(Math.abs(lo), Math.abs(hi)); A = -t; B = t; if (t < 0.02 || lo > 0 || hi < 0) return {error: 'The movement didn\u2019t go clearly to both sides. Record again with 3 to 5 full repetitions.'}; }
+    else { const span = hi - lo; A = lo + 0.3 * span; B = hi - 0.3 * span; if (span <= 0) return {error: 'The movement was too small to learn from. Record again with 3 to 5 full repetitions.'}; }
+    prof.phase = {A: +A.toFixed(3), B: +B.toFixed(3)};
+    // which frames are at each end, for the end-position checks, and the teacher's pace
+    const spec = {...p, A, B}, f = {last: null, lastAt: 0, ph: null}, halves = [], ends = {a: [], b: []};
+    for (const fr of seen) {
+      const ph = phaseOf(fr.v[p.sig], spec, f.ph); f.ph = ph;
+      if (ph) ends[ph].push(fr);
+      if (ph && ph !== f.last) { if (f.last) halves.push((fr.t - f.lastAt) / 1000); f.last = ph; f.lastAt = fr.t; }
+    }
+    if (halves.length < 3) return {error: 'I counted fewer than 2 repetitions. Record again with 3 to 5 slow repetitions.'};
+    prof.reps = Math.floor(halves.length / 2);
+    prof.pace = +quant(halves, 0.5).toFixed(1);
+    prof.minHalf = +(prof.pace * 0.6).toFixed(1);
+    for (const ph of ['a', 'b']) if (move.at?.[ph]) {
+      prof.at[ph] = {};
+      for (const id of Object.keys(move.at[ph])) { const r = rangeOf(id, ends[ph]); if (r) prof.at[ph][id] = r; }
+    }
+  }
+  return {profile: prof};
+}
+
+// A copy of the movement that uses the teacher's profile. Very gentle limits still apply in evaluate.
+export function applyProfile(move, prof) {
+  if (!prof) return move;
+  const m = {...move, always: {...move.always, ...prof.ranges}, at: {...move.at}, learned: true};
+  for (const ph of Object.keys(prof.at || {})) m.at[ph] = {...(move.at?.[ph] || {}), ...prof.at[ph]};
+  if (prof.phase && move.phase) {
+    const {A, B} = prof.phase;
+    m.phase = {...move.phase, thr: move.phase.two ? k => B * Math.max(0.35, k) : k => [A, A + (B - A) * Math.max(0.35, k)]};
+  }
+  if (prof.minHalf) m.minHalf = prof.minHalf;
+  return m;
+}
