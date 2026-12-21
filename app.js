@@ -16,7 +16,7 @@ const nameOf = id => text(id).name || moveOf(id).name;
 
 // ---------- settings ----------
 const S = {move: store.get('move', 'settle'), mode: store.get('mode', 'standing'), range: store.get('range', 'gentle'),
-  level: store.get('level', 'gentle'), speak: store.get('speak', false), mirror: true};
+  level: store.get('level', 'gentle'), speak: store.get('speakOn', true), mirror: true};
 const fromHash = () => { const h = location.hash.replace(/^#move-/, ''); if (MOVES.some(m => m.id === h)) S.move = h; };
 fromHash();
 for (const id of ['mode', 'range', 'level']) $(id).value = S[id];
@@ -24,7 +24,7 @@ $('speak').checked = S.speak;
 if (store.get('safetyOk', false)) $('safety').hidden = true;
 $('okSafety').onclick = () => { $('safety').hidden = true; store.set('safetyOk', true); };
 for (const id of ['mode', 'range', 'level']) $(id).onchange = e => { S[id] = e.target.value; store.set(id, S[id]); resetMove(); renderMove(); };
-$('speak').onchange = e => { S.speak = e.target.checked; store.set('speak', S.speak); if (S.speak) say('Tips will be spoken.', true); };
+$('speak').onchange = e => { S.speak = e.target.checked; store.set('speakOn', S.speak); if (S.speak) say('I will speak each step.', 'teach'); else try { speechSynthesis.cancel(); } catch {} };
 $('mirror').onchange = e => { S.mirror = e.target.checked; applyMirror(); };
 const opts = phase => ({level: S.level, range: S.range, seated: S.mode === 'seated', support: S.mode === 'support', phase});
 function applyMirror() { stage.classList.toggle('mirror', S.mirror); $('mirror').checked = S.mirror; }
@@ -63,8 +63,7 @@ function figure(p) {
 }
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 function animate(now) {
-  const svg = $('fig');
-  if (svg) {
+  for (const svg of [$('fig'), document.body.classList.contains('practice') ? $('hudFig') : null]) if (svg) {
     const ps = (text(S.move).poses || [BASE]).map(adj), n = ps.length, per = 4200;
     let p = ps[0];
     if (n > 1 && !still.matches) { const t = (now / per) % n, i = Math.floor(t), f = t - i, e = .5 - Math.cos(f * Math.PI) / 2; p = mix(ps[i], ps[(i + 1) % n], e); }
@@ -126,12 +125,55 @@ async function loadTracker() {
 
 // ---------- speech ----------
 let lastSpoken = '', spokeAt = 0;
-function say(t, force) {
+// mode: 'teach' and 'urgent' interrupt; a plain tip (or true = urgent, for old calls) waits until nothing is being said.
+function say(t, mode) {
+  if (mode === true) mode = 'urgent';
   if (!S.speak || !('speechSynthesis' in window)) return;
   const now = performance.now();
-  if (!force && t === lastSpoken && now - spokeAt < 20000) return;
+  if (!mode && (t === lastSpoken && now - spokeAt < 20000 || speechSynthesis.speaking || now < quietUntil)) return;
   lastSpoken = t; spokeAt = now;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.rate = 0.9; speechSynthesis.speak(u); } catch {}
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.rate = 0.85; speechSynthesis.speak(u); } catch {}
+}
+let quietUntil = 0;
+
+// ---------- teacher: says each step in order, then gentle reminders ----------
+let script = null;
+function setHud() {
+  if (!script) return;
+  const t = text(script.id), steps = t.steps || [], i = Math.min(script.i, steps.length - 1);
+  $('moveName').textContent = nameOf(script.id);
+  $('stepText').textContent = script.i >= steps.length ? (script.cue || steps[i]?.[0] || '') : steps[i]?.[0] || '';
+  const ad = adapted(script.id), tag = S.range === 'very' ? 'Very gentle' : 'Seated';
+  $('stepNum').textContent = (script.i >= steps.length ? 'Keep going at your own pace' : `Step ${i + 1} of ${steps.length}`) + (ad ? ` \u00b7 ${tag}: ${ad}` : '');
+  requestAnimationFrame(() => document.documentElement.style.setProperty('--hudH', ($('hud').offsetHeight + 10) + 'px'));
+}
+function adapted(id) {
+  const t = text(id);
+  if (S.range === 'very' && t.very) return t.very;
+  if (S.mode === 'seated' && t.seated) return t.seated;
+  return null;
+}
+function startScript(id) {
+  const t = text(id); script = {id, i: 0, at: performance.now(), cueAt: 0, cueN: 0, cue: null};
+  const extra = adapted(id);
+  say(`${nameOf(id)}. ${extra ? extra + ' ' : ''}${t.steps?.[0]?.[0] || ''}`, 'teach');
+  quietUntil = performance.now() + 7000; setHud();
+}
+function stepScript(manual) {
+  if (!script) return;
+  const steps = text(script.id).steps || [];
+  script.i++; script.at = performance.now();
+  if (script.i < steps.length) { say(steps[script.i][0], 'teach'); quietUntil = performance.now() + 6000; }
+  else if (script.i === steps.length) { say(manual ? 'Keep going at your own pace.' : 'Now keep going at your own pace. I will remind you as you go.', 'teach'); script.cueAt = performance.now(); }
+  setHud();
+}
+function tickScript(now) {
+  if (!script || now < countUntil) return;
+  const t = text(script.id), steps = t.steps || [];
+  if (script.i < steps.length) { if (now - script.at > Math.max(6, steps[script.i][1]) * 1000) stepScript(false); return; }
+  if (now - script.cueAt > 18000 && t.cues?.length) {
+    script.cue = t.cues[script.cueN++ % t.cues.length]; script.cueAt = now; setHud(); say(script.cue, 'teach'); quietUntil = now + 5000;
+  }
 }
 function showTip(t, kind) { tipEl.style.display = 'block'; tipEl.textContent = t; tipEl.className = kind || ''; }
 
@@ -182,8 +224,9 @@ function feedback(res, now, move, info) {
     shown = 'ok'; shownAt = now; showTip(praise[Math.floor(now / 7000) % praise.length], 'good'); return;
   }
   if (pick === shown) return;
+  if (kind !== 'caution' && now < quietUntil) return;
   if (kind !== 'caution' && shown && shown !== 'ok' && now - shownAt < 4000) return;
-  shown = pick; shownAt = now; showTip(pick, kind); say(pick, kind === 'caution');
+  shown = pick; shownAt = now; showTip(pick, kind); say(pick, kind === 'caution' ? 'urgent' : null);
 }
 
 // ---------- drawing ----------
@@ -207,6 +250,7 @@ function draw(I, res) {
 }
 
 // ---------- frame loop ----------
+let startScriptAfterCount = false;
 let running = false, stream = null, lastTs = -1, lastFrame = 0, countUntil = 0, facing = 'user', wake = null, wasStopped = false;
 function frame() {
   if (!running) return;
@@ -240,6 +284,8 @@ function frame() {
       }
       if (now > countUntil) track(move, res, dt, st.rep, st.half, stoppedNow);
     }
+    if (startScriptAfterCount && now >= countUntil) { startScriptAfterCount = false; startScript(S.move); }
+    tickScript(now);
     if (now < countUntil) { $('count').style.display = 'grid'; $('count').textContent = Math.ceil((countUntil - now) / 1000); tipEl.style.display = 'none'; }
     else {
       $('count').style.display = 'none';
@@ -255,7 +301,8 @@ async function begin(source, countdown) {
   $('empty').style.display = 'none'; $('stop').disabled = false; resetMove(); neckBase = null; lastFrame = 0; wasStopped = false;
   session = newSession(source); $('summary').hidden = true;
   countUntil = countdown ? performance.now() + 5000 : 0;
-  if (countdown) say('Get into position.', true);
+  if (source === 'live') { document.body.classList.add('practice'); startScriptAfterCount = true; }
+  if (countdown) say('Get into position. We start in five seconds.', 'teach');
   try { wake = await navigator.wakeLock?.request('screen'); } catch {}
   if (!running) { running = true; frame(); }
 }
@@ -264,6 +311,7 @@ function halt() {
   video.srcObject = null; $('stop').disabled = true; $('flip').hidden = true; tipEl.style.display = 'none'; $('count').style.display = 'none';
   for (const id of ['phaseChip', 'repChip', 'holdChip']) $(id).textContent = '';
   ctx.clearRect(0, 0, canvas.width, canvas.height); $('empty').style.display = ''; endRound(false);
+  document.body.classList.remove('practice'); script = null; startScriptAfterCount = false;
   try { wake?.release(); } catch {} wake = null;
 }
 function finish() {
@@ -328,17 +376,27 @@ function endRound(done) {
 $('round').onclick = async () => {
   if (round) return endRound(false);
   if (!running && !(await startLive())) return;
-  const list = ROUNDS[+$('roundSet').value].moves; let i = 0, left = 0;
+  const list = ROUNDS[+$('roundSet').value].moves; let i = 0, left = 0; round = {};
   const next = () => {
     if (i >= list.length) { endRound(true); setTimeout(() => { if (session) finish(); }, 6000); return; }
     const id = list[i++]; S.move = id; renderMove(); resetMove();
     const sum = (text(id).steps || []).reduce((a, s) => a + s[1], 0);
     left = Math.round(Math.min(90, Math.max(40, sum)) * (S.range === 'very' ? 0.7 : 1));
-    const t = `${nameOf(id)}. ${text(id).steps?.[0]?.[0] || ''}`; showTip(t); shown = t; shownAt = performance.now() + 4000; say(t, true);
+    tipEl.style.display = 'none'; shown = null;
+    if (performance.now() >= countUntil) startScript(id); else startScriptAfterCount = true;
   };
-  round = {timer: setInterval(() => { if (--left <= 0) next(); if (round) $('round').textContent = `Stop round (${Math.max(left, 0)}s left on ${nameOf(S.move)})`; }, 1000)};
-  next();
+  Object.assign(round, {timer: setInterval(() => { if (performance.now() < countUntil) return; if (--left <= 0) next(); if (round) $('round').textContent = `Stop round (${Math.max(left, 0)}s left on ${nameOf(S.move)})`; }, 1000)});
+  round.next = next; next();
 };
+// big practice buttons
+$('again').onclick = () => { if (!script) return; const st = text(script.id).steps || []; say(script.i < st.length ? st[script.i][0] : (script.cue || 'Keep going at your own pace.'), 'teach'); quietUntil = performance.now() + 5000; };
+$('nextStep').onclick = () => stepScript(true);
+$('nextMove').onclick = () => {
+  if (round?.next) { round.next(); return; }
+  const i = MOVES.findIndex(m => m.id === S.move), id = MOVES[(i + 1) % MOVES.length].id;
+  S.move = id; store.set('move', id); renderMove(); resetMove(); tipEl.style.display = 'none'; shown = null; startScript(id);
+};
+$('stop2').onclick = finish;
 
 // ---------- summary ----------
 const pct = c => c.n ? Math.round(c.good / c.n * 100) : 0;

@@ -95,6 +95,22 @@ label.f select{width:100%}
 #log small{color:var(--soft);font-size:14px;display:block}
 footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line)}
 .warnbox{background:var(--panel);border-left:5px solid var(--seal);padding:10px 14px;border-radius:8px;margin-top:8px}
+
+/* practice view: readable from 2 to 3 metres */
+body.practice{overflow:hidden}
+body.practice #stage{position:fixed;inset:0;z-index:50;border-radius:0;max-height:none;aspect-ratio:auto!important;width:100vw;height:100dvh;display:block}
+#hud,#pbar,#hudFig{display:none}
+body.practice #hud{display:block;position:absolute;top:0;left:0;right:0;background:rgba(10,12,15,.86);color:#fff;padding:12px 16px 14px;z-index:2}
+#moveName{font-family:Outfit,sans-serif;font-size:clamp(20px,4.5vw,30px);color:#ffb39f}
+#stepNum{font-size:clamp(17px,3.5vw,22px);color:#c3c6cb;margin-top:2px}
+#stepText{font-family:Outfit,sans-serif;font-weight:600;font-size:clamp(28px,7vw,54px);line-height:1.15;margin-top:4px}
+body.practice #hudFig{display:block;position:absolute;right:10px;top:var(--hudH,190px);width:min(34vw,240px);height:auto;background:rgba(21,25,31,.88);border-radius:14px;z-index:2}
+body.practice #tip{font-size:clamp(24px,5.5vw,40px);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:2}
+body.practice .chips{top:var(--hudH,190px);left:10px;right:auto;flex-direction:column;align-items:flex-start;z-index:2}
+body.practice .chips span{font-size:clamp(22px,5vw,32px)}
+body.practice #pbar{display:flex;gap:10px;position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:3}
+#pbar button{flex:1;min-height:64px;font-size:clamp(18px,4vw,24px);border-radius:14px;background:rgba(255,255,255,.95);color:#15191f;border:0;font-weight:700}
+#pbar button.primary{background:#c8371f;color:#fff}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
@@ -127,9 +143,12 @@ footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line)}
         <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" fill="none" stroke="#e9e6e1" stroke-width="4"/><path d="M60 6a54 54 0 0 1 0 108a27 27 0 0 1 0-54a27 27 0 0 0 0-54z" fill="#e9e6e1"/><circle cx="60" cy="33" r="7" fill="#15191f"/><circle cx="60" cy="87" r="7" fill="#e9e6e1"/></svg>
         <p id="emptyText">Prop your phone or laptop about 2 to 3 metres away, with your whole body in view and light in front of you. Then start the camera.</p>
       </div>
+      <div id="hud" aria-live="polite"><div id="moveName"></div><div id="stepText"></div><div id="stepNum"></div></div>
+      <svg id="hudFig" viewBox="0 0 200 262" aria-hidden="true"></svg>
       <div class="chips"><span id="phaseChip"></span><span id="repChip"></span><span id="holdChip"></span></div>
       <div id="count" aria-live="assertive"></div>
       <div id="tip" role="status" aria-live="polite"></div>
+      <div id="pbar"><button id="again" type="button">Say again</button><button id="nextStep" type="button">Next step</button><button id="nextMove" type="button">Next move</button><button id="stop2" class="primary" type="button">Finish</button></div>
     </div>
     <div id="controls">
       <button id="live" class="primary" type="button">Start camera</button>
@@ -148,7 +167,7 @@ footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line)}
       <label class="f">Strictness<select id="level"><option value="gentle">Relaxed</option><option value="standard">Standard</option><option value="precise">Precise</option></select></label>
     </div>
     <div class="row">
-      <label class="chk"><input type="checkbox" id="speak"> Speak tips aloud</label>
+      <label class="chk"><input type="checkbox" id="speak"> Speak the steps and tips aloud</label>
       <label class="chk"><input type="checkbox" id="mirror" checked> Mirror view</label>
     </div>
     <p id="veryNote" class="warnbox" hidden>Very gentle is for recovering from surgery or a sore belly or back. It flags forward leaning, twisting, deep knee bends and big reaches before anything else.</p>
