@@ -141,10 +141,13 @@ let script = null;
 function setHud() {
   if (!script) return;
   const t = text(script.id), steps = t.steps || [], i = Math.min(script.i, steps.length - 1);
-  $('moveName').textContent = nameOf(script.id);
+  const r = round?.list ? round : null, k = r ? r.i : 0;
+  $('moveName').textContent = r ? `Move ${k} of ${r.list.length} \u00b7 ${nameOf(script.id)}` : nameOf(script.id);
+  if (script.demo) { $('stepText').textContent = 'Watch the figure first'; $('stepNum').textContent = 'Then it\u2019s your turn'; requestAnimationFrame(() => document.documentElement.style.setProperty('--hudH', ($('hud').offsetHeight + 10) + 'px')); return; }
   $('stepText').textContent = script.i >= steps.length ? (script.cue || steps[i]?.[0] || '') : steps[i]?.[0] || '';
   const ad = adapted(script.id), tag = S.range === 'very' ? 'Very gentle' : 'Seated';
-  $('stepNum').textContent = (script.i >= steps.length ? 'Keep going at your own pace' : `Step ${i + 1} of ${steps.length}`) + (ad ? ` \u00b7 ${tag}: ${ad}` : '');
+  const nx = r && r.list[k] ? ` \u00b7 Next: ${nameOf(r.list[k])}` : '';
+  $('stepNum').textContent = (script.i >= steps.length ? 'Keep going at your own pace' : `Step ${i + 1} of ${steps.length}`) + nx + (ad ? ` \u00b7 ${tag}: ${ad}` : '');
   requestAnimationFrame(() => document.documentElement.style.setProperty('--hudH', ($('hud').offsetHeight + 10) + 'px'));
 }
 function adapted(id) {
@@ -154,13 +157,20 @@ function adapted(id) {
   return null;
 }
 function startScript(id) {
-  const t = text(id); script = {id, i: 0, at: performance.now(), cueAt: 0, cueN: 0, cue: null};
-  const extra = adapted(id);
-  say(`${nameOf(id)}. ${extra ? extra + ' ' : ''}${t.steps?.[0]?.[0] || ''}`, 'teach');
-  quietUntil = performance.now() + 7000; setHud();
+  const now = performance.now(); script = {id, i: 0, at: now, cueAt: 0, cueN: 0, cue: null, demo: true, demoUntil: now + 7000};
+  document.body.classList.add('demo');
+  const r = round?.list ? `Move ${round.i} of ${round.list.length}. ` : '';
+  say(`${r}${nameOf(id)}. ${text(id).why || ''} Watch the figure first.`, 'teach');
+  quietUntil = now + 9000; setHud();
+}
+function endDemo() {
+  const t = text(script.id), extra = adapted(script.id);
+  script.demo = false; script.at = performance.now(); document.body.classList.remove('demo');
+  say(`Your turn. ${extra ? extra + ' ' : ''}${t.steps?.[0]?.[0] || ''}`, 'teach'); quietUntil = performance.now() + 7000; setHud();
 }
 function stepScript(manual) {
   if (!script) return;
+  if (script.demo) return endDemo();
   const steps = text(script.id).steps || [];
   script.i++; script.at = performance.now();
   if (script.i < steps.length) { say(steps[script.i][0], 'teach'); quietUntil = performance.now() + 6000; }
@@ -169,6 +179,7 @@ function stepScript(manual) {
 }
 function tickScript(now) {
   if (!script || now < countUntil) return;
+  if (script.demo) { if (now > script.demoUntil) endDemo(); return; }
   const t = text(script.id), steps = t.steps || [];
   if (script.i < steps.length) { if (now - script.at > Math.max(6, steps[script.i][1]) * 1000) stepScript(false); return; }
   if (now - script.cueAt > 18000 && t.cues?.length) {
@@ -311,7 +322,7 @@ function halt() {
   video.srcObject = null; $('stop').disabled = true; $('flip').hidden = true; tipEl.style.display = 'none'; $('count').style.display = 'none';
   for (const id of ['phaseChip', 'repChip', 'holdChip']) $(id).textContent = '';
   ctx.clearRect(0, 0, canvas.width, canvas.height); $('empty').style.display = ''; endRound(false);
-  document.body.classList.remove('practice'); script = null; startScriptAfterCount = false;
+  document.body.classList.remove('practice', 'demo'); script = null; startScriptAfterCount = false;
   try { wake?.release(); } catch {} wake = null;
 }
 function finish() {
@@ -370,22 +381,22 @@ $('roundSet').value = String(store.get('round', 0));
 $('roundSet').onchange = e => store.set('round', +e.target.value);
 let round = null;
 function endRound(done) {
-  if (!round) return; clearInterval(round.timer); round = null; $('round').textContent = 'Guided round';
+  if (!round) return; clearInterval(round.timer); round = null; $('round').textContent = 'Start practice';
   if (done) { const t = 'Round complete. Rest your hands on your belly, breathe, and notice how you feel.'; showTip(t, 'good'); say(t, true); }
 }
 $('round').onclick = async () => {
   if (round) return endRound(false);
   if (!running && !(await startLive())) return;
-  const list = ROUNDS[+$('roundSet').value].moves; let i = 0, left = 0; round = {};
+  const list = ROUNDS[+$('roundSet').value].moves; let i = 0, left = 0; round = {list, i: 0};
   const next = () => {
     if (i >= list.length) { endRound(true); setTimeout(() => { if (session) finish(); }, 6000); return; }
-    const id = list[i++]; S.move = id; renderMove(); resetMove();
+    const id = list[i++]; round.i = i; S.move = id; renderMove(); resetMove();
     const sum = (text(id).steps || []).reduce((a, s) => a + s[1], 0);
-    left = Math.round(Math.min(90, Math.max(40, sum)) * (S.range === 'very' ? 0.7 : 1));
+    left = 7 + (id === 'settle' ? 30 : Math.round(Math.min(90, Math.max(40, sum)) * (S.range === 'very' ? 0.7 : 1)));
     tipEl.style.display = 'none'; shown = null;
     if (performance.now() >= countUntil) startScript(id); else startScriptAfterCount = true;
   };
-  Object.assign(round, {timer: setInterval(() => { if (performance.now() < countUntil) return; if (--left <= 0) next(); if (round) $('round').textContent = `Stop round (${Math.max(left, 0)}s left on ${nameOf(S.move)})`; }, 1000)});
+  Object.assign(round, {timer: setInterval(() => { if (performance.now() < countUntil) return; if (--left <= 0) next(); if (round) $('round').textContent = `Stop practice (${Math.max(left, 0)}s left on ${nameOf(S.move)})`; }, 1000)});
   round.next = next; next();
 };
 // big practice buttons

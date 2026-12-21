@@ -104,6 +104,8 @@ body.practice #hud{display:block;position:absolute;top:0;left:0;right:0;backgrou
 #moveName{font-family:Outfit,sans-serif;font-size:clamp(20px,4.5vw,30px);color:#ffb39f}
 #stepNum{font-size:clamp(17px,3.5vw,22px);color:#c3c6cb;margin-top:2px}
 #stepText{font-family:Outfit,sans-serif;font-weight:600;font-size:clamp(28px,7vw,54px);line-height:1.15;margin-top:4px}
+body.practice.demo #hudFig{left:50%;right:auto;transform:translateX(-50%);top:calc(var(--hudH,190px) + 10px);width:min(70vw,420px);border:3px solid #ffb39f}
+body.practice.demo #tip{display:none!important}
 body.practice #hudFig{display:block;position:absolute;right:10px;top:var(--hudH,190px);width:min(34vw,240px);height:auto;background:rgba(21,25,31,.88);border-radius:14px;z-index:2}
 body.practice #tip{font-size:clamp(24px,5.5vw,40px);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:2}
 body.practice .chips{top:var(--hudH,190px);left:10px;right:auto;flex-direction:column;align-items:flex-start;z-index:2}
@@ -141,7 +143,7 @@ body.practice #pbar{display:flex;gap:10px;position:absolute;left:10px;right:10px
       <canvas id="overlay"></canvas>
       <div id="empty">
         <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" fill="none" stroke="#e9e6e1" stroke-width="4"/><path d="M60 6a54 54 0 0 1 0 108a27 27 0 0 1 0-54a27 27 0 0 0 0-54z" fill="#e9e6e1"/><circle cx="60" cy="33" r="7" fill="#15191f"/><circle cx="60" cy="87" r="7" fill="#e9e6e1"/></svg>
-        <p id="emptyText">Prop your phone or laptop about 2 to 3 metres away, with your whole body in view and light in front of you. Then start the camera.</p>
+        <p id="emptyText">Prop your phone or laptop about 2 to 3 metres away, with your whole body in view and light in front of you. Then press Start practice. The coach shows and says each move in turn.</p>
       </div>
       <div id="hud" aria-live="polite"><div id="moveName"></div><div id="stepText"></div><div id="stepNum"></div></div>
       <svg id="hudFig" viewBox="0 0 200 262" aria-hidden="true"></svg>
@@ -151,7 +153,9 @@ body.practice #pbar{display:flex;gap:10px;position:absolute;left:10px;right:10px
       <div id="pbar"><button id="again" type="button">Say again</button><button id="nextStep" type="button">Next step</button><button id="nextMove" type="button">Next move</button><button id="stop2" class="primary" type="button">Finish</button></div>
     </div>
     <div id="controls">
-      <button id="live" class="primary" type="button">Start camera</button>
+      <button id="round" class="primary" type="button">Start practice</button>
+      <label class="f" style="flex:0 1 220px">Lesson<select id="roundSet"></select></label>
+      <button id="live" type="button">Practise one move</button>
       <button id="flip" type="button" hidden>Switch camera</button>
       <label class="btn">Review a video<input id="pick" type="file" accept="video/*"></label>
       <button id="stop" type="button" disabled>Finish</button>
@@ -180,10 +184,6 @@ body.practice #pbar{display:flex;gap:10px;position:absolute;left:10px;right:10px
       <h3>Form checks</h3>
       <ul id="checks"></ul>
       <p class="privacy">Ranges are first guesses and will be tuned with your feedback.</p>
-    </div>
-    <div class="row">
-      <button id="round" type="button">Guided round</button>
-      <label class="f">Round<select id="roundSet"></select></label>
     </div>
   </aside>
 </div></main>
