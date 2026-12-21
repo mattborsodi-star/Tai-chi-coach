@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#15191f">
+<title>Tai chi form coach</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Outfit:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#1a1d22,#eceae6);--soft:light-dark(#5b6068,#a7abb1);--line:light-dark(#e3e1dc,#2a2e34);--panel:light-dark(#f4f2ee,#1b1e22);--stage:#15191f;--seal:light-dark(#c8371f,#ff6b4f);--good:light-dark(#2f7d5b,#5fc79a);--warn:light-dark(#b5501b,#ffa36b)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.55 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,system-ui,sans-serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(28px,4vw,44px)}h2{font-size:26px}h3{font-size:19px;margin-bottom:8px}
+.band{padding:clamp(18px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{padding-bottom:10px}
+header p{margin:4px 0 0;color:var(--soft)}
+.seal{display:inline-block;width:14px;height:14px;background:var(--seal);border-radius:3px;margin-right:10px;vertical-align:2px}
+#safety{background:var(--panel);border-block:1px solid var(--line)}
+#safety .wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start}
+#safety ul{margin:8px 0 0;padding-left:20px}
+#safety li{margin:2px 0}
+button,select,.btn{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 16px;cursor:pointer}
+button.primary{background:var(--seal);border-color:var(--seal);color:#fff;font-weight:700}
+button:focus-visible,select:focus-visible,.btn:focus-within,input:focus-visible{outline:3px solid var(--seal);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.btn{display:inline-flex;align-items:center;position:relative}
+.btn input{position:absolute;opacity:0;width:1px;height:1px}
+main .wrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px}
+@media(max-width:860px){main .wrap{grid-template-columns:minmax(0,1fr)}}
+#stage{background:var(--stage);border-radius:16px;position:relative;aspect-ratio:4/3;max-height:78vh;margin-inline:auto;overflow:hidden;display:grid;place-items:center;color:#e9e6e1;width:100%}
+#stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#stage.mirror video,#stage.mirror canvas{transform:scaleX(-1)}
+#empty{position:relative;text-align:center;padding:24px;max-width:460px}
+#empty svg{width:96px;height:auto;opacity:.9}
+#empty p{color:#c3c6cb;margin:8px 0 0}
+#tip{position:absolute;left:10px;right:10px;bottom:10px;background:rgba(10,12,15,.84);color:#fff;border-radius:12px;padding:12px 16px;font-size:clamp(18px,2.4vw,24px);line-height:1.35;display:none;border-left:6px solid transparent}
+#tip.caution{border-left-color:#ff6b4f}
+#tip.good{border-left-color:#5fc79a}
+.chips{position:absolute;top:10px;left:10px;right:10px;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;pointer-events:none}
+.chips span{background:rgba(10,12,15,.78);color:#fff;border-radius:10px;padding:5px 12px;font-family:Outfit,sans-serif;font-size:19px}
+.chips span:empty{display:none}
+#count{position:absolute;inset:0;display:none;place-items:center;font-family:Outfit,sans-serif;font-size:min(30vw,160px);color:#fff;text-shadow:0 4px 20px rgba(0,0,0,.6)}
+#controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
+#status{color:var(--soft);font-size:15px;margin-top:8px;min-height:1.5em}
+.privacy{font-size:15px;color:var(--soft);margin-top:4px}
+aside{display:grid;gap:18px;align-content:start}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+label.f{display:grid;gap:4px;font-size:15px;color:var(--soft);flex:1 1 120px}
+label.f select{width:100%}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-size:16px}
+.chk input{width:22px;height:22px;accent-color:var(--seal);flex:none}
+#moves{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity}
+#moves button{flex:none;scroll-snap-align:start;padding:8px 12px;display:grid;justify-items:center;gap:4px;width:108px;font-size:14px;line-height:1.2;text-align:center}
+#moves button[aria-pressed=true]{border:2px solid var(--seal);background:var(--panel)}
+#moves svg{width:44px;height:58px;background:var(--stage);border-radius:8px}
+#ref{display:grid;grid-template-columns:130px minmax(0,1fr);gap:16px;background:var(--panel);border-radius:14px;padding:16px}
+@media(max-width:420px){#ref{grid-template-columns:minmax(0,1fr)}#ref svg{max-width:160px}}
+#ref svg{width:100%;height:auto;background:var(--stage);border-radius:12px}
+#ref ol{margin:6px 0 0;padding-left:20px}
+#ref li{margin:3px 0}
+#ref .note{font-size:15px;color:var(--soft);margin:6px 0 0}
+#ref .note b{color:var(--ink)}
+#checks{list-style:none;margin:0;padding:0;display:grid}
+#checks li{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+#checks .dot{width:14px;height:14px;border-radius:50%;background:var(--line)}
+#checks .good .dot{background:var(--good)}#checks .low .dot,#checks .high .dot{background:var(--warn)}
+#checks .caution .dot{background:var(--seal)}
+#checks small{color:var(--soft);font-size:14px}
+.sec{border-top:1px solid var(--line)}
+.sec[hidden]{display:none}
+.bars{display:grid;gap:10px;margin-top:4px}
+.bar{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) 52px;gap:12px;align-items:center}
+.bar div{height:12px;background:var(--panel);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--good)}
+.bar.low i{background:var(--warn)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px;margin-top:16px}
+.grid2 ul{padding-left:20px;margin:6px 0 14px}
+.feel{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}
+.feel button[aria-pressed=true]{border:2px solid var(--seal);background:var(--panel);font-weight:700}
+#days{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;align-items:end;height:120px;margin-top:8px}
+#days div{background:var(--seal);border-radius:4px 4px 0 0;min-height:2px}
+#days div.zero{background:var(--line)}
+#dayLabels{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;font-size:13px;color:var(--soft);text-align:center}
+.big{font-family:Outfit,sans-serif;font-size:40px;line-height:1}
+.stats{display:flex;flex-wrap:wrap;gap:28px;margin-top:12px}
+.stats small{display:block;color:var(--soft);font-size:14px}
+#log{list-style:none;padding:0;margin:8px 0 0}
+#log li{padding:10px 0;border-bottom:1px solid var(--line)}
+#log small{color:var(--soft);font-size:14px;display:block}
+footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line)}
+.warnbox{background:var(--panel);border-left:5px solid var(--seal);padding:10px 14px;border-radius:8px;margin-top:8px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1><span class="seal"></span>Tai chi form coach</h1>
+  <p>Gentle, one-tip-at-a-time feedback on the lesson movements, standing, seated or with a chair.</p>
+</div></header>
+
+<section id="safety" class="band"><div class="wrap">
+  <div>
+    <h2>Before you start</h2>
+    <ul>
+      <li>Check with your doctor, surgeon or physio which movements suit you right now.</li>
+      <li>Work pain-free. Stop if you feel sharp pain, dizziness, chest pain or shortness of breath.</li>
+      <li>Keep a sturdy chair or counter within reach. Use Seated or Chair support if balance is a worry.</li>
+      <li>Breathe the whole time. Never hold your breath or brace your belly.</li>
+      <li>The camera tips are a guide based on rough body tracking, not a clinician.</li>
+    </ul>
+  </div>
+  <button id="okSafety" type="button">Got it</button>
+</div></section>
+
+<main class="band"><div class="wrap">
+  <section>
+    <div id="stage" class="mirror">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div id="empty">
+        <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" fill="none" stroke="#e9e6e1" stroke-width="4"/><path d="M60 6a54 54 0 0 1 0 108a27 27 0 0 1 0-54a27 27 0 0 0 0-54z" fill="#e9e6e1"/><circle cx="60" cy="33" r="7" fill="#15191f"/><circle cx="60" cy="87" r="7" fill="#e9e6e1"/></svg>
+        <p id="emptyText">Prop your phone or laptop about 2 to 3 metres away, with your whole body in view and light in front of you. Then start the camera.</p>
+      </div>
+      <div class="chips"><span id="phaseChip"></span><span id="repChip"></span><span id="holdChip"></span></div>
+      <div id="count" aria-live="assertive"></div>
+      <div id="tip" role="status" aria-live="polite"></div>
+    </div>
+    <div id="controls">
+      <button id="live" class="primary" type="button">Start camera</button>
+      <button id="flip" type="button" hidden>Switch camera</button>
+      <label class="btn">Review a video<input id="pick" type="file" accept="video/*"></label>
+      <button id="stop" type="button" disabled>Finish</button>
+    </div>
+    <div id="status">Loading the pose tracker…</div>
+    <div class="privacy">Your video never leaves this device. Body tracking runs inside this browser, and your history is kept only on this device.</div>
+  </section>
+
+  <aside>
+    <div class="row">
+      <label class="f">Position<select id="mode"><option value="standing">Standing</option><option value="support">Chair support</option><option value="seated">Seated</option></select></label>
+      <label class="f">Range<select id="range"><option value="full">Full</option><option value="gentle">Gentle</option><option value="very">Very gentle</option></select></label>
+      <label class="f">Strictness<select id="level"><option value="gentle">Relaxed</option><option value="standard">Standard</option><option value="precise">Precise</option></select></label>
+    </div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="speak"> Speak tips aloud</label>
+      <label class="chk"><input type="checkbox" id="mirror" checked> Mirror view</label>
+    </div>
+    <p id="veryNote" class="warnbox" hidden>Very gentle is for recovering from surgery or a sore belly or back. It flags forward leaning, twisting, deep knee bends and big reaches before anything else.</p>
+    <div>
+      <h3>Movement</h3>
+      <div id="moves" role="group" aria-label="Movement"></div>
+    </div>
+    <div id="ref"></div>
+    <div>
+      <h3>Form checks</h3>
+      <ul id="checks"></ul>
+      <p class="privacy">Ranges are first guesses and will be tuned with your feedback.</p>
+    </div>
+    <div class="row">
+      <button id="round" type="button">Guided round</button>
+      <label class="f">Round<select id="roundSet"></select></label>
+    </div>
+  </aside>
+</div></main>
+
+<section id="summary" class="band sec" hidden><div class="wrap">
+  <h2 id="sumTitle">Today’s practice</h2>
+  <div class="stats" id="sumStats"></div>
+  <div class="grid2">
+    <div><h3>Time in good form</h3><div class="bars" id="sumBars"></div></div>
+    <div>
+      <h3>Going well</h3><ul id="sumGood"></ul>
+      <h3>Try next time</h3><ul id="sumTry"></ul>
+      <h3>How do you feel now?</h3>
+      <div class="feel" id="feel" role="group" aria-label="How do you feel">
+        <button type="button" data-v="better">Better</button><button type="button" data-v="same">About the same</button><button type="button" data-v="worse">Worse</button>
+      </div>
+      <h3>Any discomfort?</h3>
+      <div class="feel" id="pain" role="group" aria-label="Discomfort">
+        <button type="button" data-v="none">None</button><button type="button" data-v="mild">A little</button><button type="button" data-v="sore">Sore or painful</button>
+      </div>
+      <p id="feelNote" class="warnbox" hidden></p>
+      <button id="save" class="primary" type="button">Save to history</button>
+      <span id="saved" class="privacy"></span>
+    </div>
+  </div>
+</div></section>
+
+<section id="history" class="band sec"><div class="wrap">
+  <h2>Your practice</h2>
+  <div class="stats" id="histStats"></div>
+  <div class="grid2">
+    <div>
+      <h3>Minutes, last 14 days</h3>
+      <div id="days"></div><div id="dayLabels"></div>
+    </div>
+    <div>
+      <h3>Recent sessions</h3>
+      <ul id="log"></ul>
+      <div class="row" style="margin-top:12px">
+        <button id="copy" type="button">Copy history as text</button>
+        <button id="clear" type="button">Clear history</button>
+      </div>
+      <p id="histMsg" class="privacy"></p>
+    </div>
+  </div>
+</div></section>
+
+<footer class="band"><div class="wrap">Prototype. Tracking can be thrown off by loose clothing, low light, a tilted camera or other people in view. Movements and wording match the tai chi lesson app.</div></footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

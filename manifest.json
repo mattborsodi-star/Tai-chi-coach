@@ -1,0 +1,9 @@
+{
+  "name": "Tai chi form coach",
+  "short_name": "Form coach",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#15191f",
+  "theme_color": "#15191f",
+  "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}]
+}
